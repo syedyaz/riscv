@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RISC-V Simulator — RV32I | BS Computer Science</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Courier New',monospace;background:#0d1117;color:#e2e8f0;font-size:13px;min-height:100vh}
+.header{background:#1a1f2e;color:#e2e8f0;padding:14px 20px;display:flex;align-items:center;gap:14px;border-bottom:2px solid #3b82f6}
+.header h1{font-size:16px;font-weight:700;letter-spacing:1px;color:#93c5fd}
+.badge{background:#1e3a5f;color:#60a5fa;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;letter-spacing:.5px}
+.tabs{display:flex;background:#0f172a;border-bottom:1px solid #1e293b;overflow-x:auto}
+.tab{padding:10px 18px;cursor:pointer;color:#94a3b8;font-size:12px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap;letter-spacing:.5px;transition:all .2s}
+.tab.active{color:#60a5fa;border-bottom-color:#3b82f6;background:#0f172a}
+.tab:hover:not(.active){color:#cbd5e1;background:#1e293b}
+.panel{display:none;padding:16px;gap:12px;flex-direction:column}
+.panel.active{display:flex}
+.reg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.reg-box{background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:8px 10px;cursor:pointer;transition:all .2s;position:relative}
+.reg-box:hover{border-color:#3b82f6;background:#1e293b}
+.reg-box.changed{border-color:#22c55e;background:#052e16;animation:flash .4s}
+.reg-name{color:#60a5fa;font-size:11px;font-weight:700}
+.reg-alias{color:#6b7280;font-size:10px;margin-left:4px}
+.reg-val{color:#f1f5f9;font-size:12px;margin-top:3px;font-family:'Courier New',monospace}
+@keyframes flash{0%,100%{background:#052e16} 50%{background:#14532d}}
+.mem-table{width:100%;border-collapse:collapse;font-size:12px}
+.mem-table th{background:#1e293b;color:#94a3b8;padding:6px 10px;text-align:left;font-size:11px;letter-spacing:.5px}
+.mem-table td{padding:5px 10px;border-bottom:1px solid #1e293b;font-family:'Courier New',monospace}
+.mem-table tr.active-mem td{background:#1e3a5f;color:#93c5fd}
+.editor-area{background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:0;overflow:hidden}
+.editor-top{display:flex;align-items:center;padding:8px 12px;background:#1e293b;gap:8px}
+.editor-top span{color:#94a3b8;font-size:12px}
+textarea#code{width:100%;background:#0f172a;color:#e2e8f0;border:none;padding:12px 14px;font-family:'Courier New',monospace;font-size:13px;line-height:1.8;resize:vertical;min-height:220px;outline:none;tab-size:4}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{padding:8px 18px;border-radius:6px;border:none;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.5px;transition:all .15s}
+.btn-run{background:#1d4ed8;color:#fff}
+.btn-run:hover{background:#2563eb}
+.btn-step{background:#0f3d2e;color:#4ade80;border:1px solid #15803d}
+.btn-step:hover{background:#14532d}
+.btn-reset{background:#1e293b;color:#94a3b8;border:1px solid #334155}
+.btn-reset:hover{background:#334155;color:#e2e8f0}
+.log{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:10px 14px;max-height:140px;overflow-y:auto;font-size:12px;line-height:1.8}
+.log-ok{color:#4ade80}
+.log-err{color:#f87171}
+.log-info{color:#60a5fa}
+.log-warn{color:#fbbf24}
+.pipeline{display:flex;gap:0;overflow-x:auto}
+.stage{flex:1;min-width:90px;background:#0f172a;border:1px solid #1e293b;padding:10px 8px;text-align:center}
+.stage:first-child{border-radius:8px 0 0 8px}
+.stage:last-child{border-radius:0 8px 8px 0}
+.stage-name{color:#60a5fa;font-size:11px;font-weight:700;letter-spacing:.5px;margin-bottom:6px}
+.stage-content{color:#f1f5f9;font-size:11px;min-height:28px;word-break:break-all}
+.stage.active-stage{background:#1e3a5f;border-color:#3b82f6}
+.stage-arrow{display:flex;align-items:center;color:#334155;font-size:16px;padding:0 4px}
+#datapath-svg{width:100%;border:1px solid #1e293b;border-radius:8px;background:#020617}
+.isa-table{width:100%;border-collapse:collapse;font-size:12px}
+.isa-table th{background:#1e293b;color:#60a5fa;padding:7px 10px;text-align:left;font-size:11px;letter-spacing:.5px}
+.isa-table td{padding:6px 10px;border-bottom:1px solid #111827;vertical-align:top}
+.isa-table tr:hover td{background:#0f172a}
+.op-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;margin-right:4px}
+.op-r{background:#1e3a5f;color:#60a5fa}
+.op-i{background:#1c2e1c;color:#4ade80}
+.op-s{background:#2d1f0e;color:#fbbf24}
+.op-b{background:#2e1515;color:#f87171}
+.op-u{background:#1e1b4b;color:#a5b4fc}
+.op-j{background:#1a1f2e;color:#e2e8f0}
+.pc-display{background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:10px 14px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.pc-item{display:flex;flex-direction:column;gap:2px}
+.pc-label{color:#6b7280;font-size:11px;letter-spacing:.5px}
+.pc-value{color:#f1f5f9;font-size:14px;font-weight:700}
+.pc-value.pc-highlight{color:#60a5fa}
+.section-title{color:#475569;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
+.samples{display:flex;gap:8px;flex-wrap:wrap}
+.sample-btn{background:#0f172a;border:1px solid #1e293b;color:#94a3b8;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:11px;font-family:'Courier New',monospace;transition:all .15s}
+.sample-btn:hover{background:#1e293b;color:#e2e8f0;border-color:#3b82f6}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="font-size:22px">⚙</div>
+  <h1>RISC-V SIMULATOR</h1>
+  <span class="badge">RV32I</span>
+  <span class="badge">BS Computer Science</span>
+  <span style="color:#475569;font-size:11px;margin-left:auto">Computer Architecture Lab</span>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('editor',this)">📝 Editor &amp; Run</div>
+  <div class="tab" onclick="showTab('registers',this)">🗂 Registers</div>
+  <div class="tab" onclick="showTab('memory',this)">💾 Memory</div>
+  <div class="tab" onclick="showTab('pipeline',this)">⚡ Pipeline</div>
+  <div class="tab" onclick="showTab('datapath',this)">🔌 Datapath</div>
+  <div class="tab" onclick="showTab('isa',this)">📚 ISA Reference</div>
+</div>
+
+<!-- EDITOR TAB -->
+<div id="tab-editor" class="panel active">
+  <div class="section-title">Sample Programs</div>
+  <div class="samples">
+    <button class="sample-btn" onclick="loadSample('sum')">Sum 1..10</button>
+    <button class="sample-btn" onclick="loadSample('fib')">Fibonacci</button>
+    <button class="sample-btn" onclick="loadSample('factorial')">Factorial</button>
+    <button class="sample-btn" onclick="loadSample('bubblesort')">Bubble Sort</button>
+    <button class="sample-btn" onclick="loadSample('branches')">Branch Demo</button>
+  </div>
+  <div class="editor-area">
+    <div class="editor-top">
+      <span>🔵 RISC-V Assembly</span>
+      <span style="margin-left:auto;color:#4ade80" id="parse-status"></span>
+    </div>
+    <textarea id="code" spellcheck="false" oninput="liveCheck()"># Sum of 1 to 10
+# x1 = counter, x2 = sum
+
+    addi x1, x0, 0     # i = 0
+    addi x2, x0, 0     # sum = 0
+    addi x3, x0, 10    # limit = 10
+loop:
+    beq  x1, x3, done  # if i==10 goto done
+    add  x2, x2, x1    # sum += i
+    addi x1, x1, 1     # i++
+    jal  x0, loop      # jump back
+done:
+    addi x0, x0, 0     # NOP</textarea>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-run" onclick="runAll()">▶ Run All</button>
+    <button class="btn btn-step" onclick="stepOnce()">⏭ Step</button>
+    <button class="btn btn-reset" onclick="resetSim()">↺ Reset</button>
+  </div>
+  <div class="pc-display">
+    <div class="pc-item"><span class="pc-label">PC</span><span class="pc-value pc-highlight" id="pc-val">0x00000000</span></div>
+    <div class="pc-item"><span class="pc-label">Cycle</span><span class="pc-value" id="cycle-val">0</span></div>
+    <div class="pc-item"><span class="pc-label">Instructions Executed</span><span class="pc-value" id="instr-val">0</span></div>
+    <div class="pc-item"><span class="pc-label">Current Instruction</span><span class="pc-value" id="cur-instr" style="color:#fbbf24;font-size:12px">—</span></div>
+  </div>
+  <div class="section-title">Execution Log</div>
+  <div class="log" id="log"></div>
+</div>
+
+<!-- REGISTERS TAB -->
+<div id="tab-registers" class="panel">
+  <div class="section-title">Register File — x0..x31 (ABI Names)</div>
+  <div class="reg-grid" id="reg-grid"></div>
+  <div style="margin-top:10px;padding:10px 14px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;font-size:12px;color:#6b7280">
+    <b style="color:#60a5fa">Note:</b> x0 is hardwired to zero. Click any register to see its binary representation in the log. Registers shown in green changed in the last instruction.
+  </div>
+</div>
+
+<!-- MEMORY TAB -->
+<div id="tab-memory" class="panel">
+  <div class="section-title">Data Memory (first 64 bytes)</div>
+  <table class="mem-table" id="mem-table">
+    <thead><tr><th>Addr</th><th>+0</th><th>+1</th><th>+2</th><th>+3</th><th>ASCII</th></tr></thead>
+    <tbody id="mem-body"></tbody>
+  </table>
+</div>
+
+<!-- PIPELINE TAB -->
+<div id="tab-pipeline" class="panel">
+  <div class="section-title">5-Stage Pipeline State</div>
+  <div class="pipeline">
+    <div class="stage active-stage" id="s-if"><div class="stage-name">IF</div><div class="stage-content" id="sc-if">—</div><div style="color:#475569;font-size:10px;margin-top:4px">Fetch</div></div>
+    <div class="stage-arrow">→</div>
+    <div class="stage" id="s-id"><div class="stage-name">ID</div><div class="stage-content" id="sc-id">—</div><div style="color:#475569;font-size:10px;margin-top:4px">Decode</div></div>
+    <div class="stage-arrow">→</div>
+    <div class="stage" id="s-ex"><div class="stage-name">EX</div><div class="stage-content" id="sc-ex">—</div><div style="color:#475569;font-size:10px;margin-top:4px">Execute</div></div>
+    <div class="stage-arrow">→</div>
+    <div class="stage" id="s-mem"><div class="stage-name">MEM</div><div class="stage-content" id="sc-mem">—</div><div style="color:#475569;font-size:10px;margin-top:4px">Memory</div></div>
+    <div class="stage-arrow">→</div>
+    <div class="stage" id="s-wb"><div class="stage-name">WB</div><div class="stage-content" id="sc-wb">—</div><div style="color:#475569;font-size:10px;margin-top:4px">Write Back</div></div>
+  </div>
+  <div style="margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:12px">
+    <div class="section-title" style="margin-bottom:10px">Pipeline History (last 10 cycles)</div>
+    <div id="pipeline-history" style="font-size:11px;line-height:2;font-family:'Courier New',monospace;color:#94a3b8;white-space:pre"></div>
+  </div>
+  <div style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:12px">
+    <div class="section-title" style="margin-bottom:8px">Hazard Detection</div>
+    <div id="hazard-info" style="font-size:12px;color:#94a3b8">No hazards detected.</div>
+  </div>
+</div>
+
+<!-- DATAPATH TAB -->
+<div id="tab-datapath" class="panel">
+  <div class="section-title">Single-Cycle Datapath (Interactive)</div>
+  <svg id="datapath-svg" viewBox="0 0 700 380" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="dp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M1 2L8 5L1 8" fill="none" stroke="#3b82f6" stroke-width="1.5"/>
+      </marker>
+      <marker id="dp-arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M1 2L8 5L1 8" fill="none" stroke="#ef4444" stroke-width="1.5"/>
+      </marker>
+      <marker id="dp-arrow-grn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M1 2L8 5L1 8" fill="none" stroke="#22c55e" stroke-width="1.5"/>
+      </marker>
+    </defs>
+    <rect x="10" y="165" width="55" height="36" rx="6" fill="#1e3a5f" stroke="#3b82f6" stroke-width="1"/>
+    <text x="37" y="187" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="700">PC</text>
+    <text x="37" y="198" text-anchor="middle" fill="#60a5fa" font-size="9" id="dp-pc">0x0000</text>
+    <rect x="90" y="140" width="90" height="60" rx="6" fill="#1c2e1c" stroke="#15803d" stroke-width="1"/>
+    <text x="135" y="165" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">Instr</text>
+    <text x="135" y="178" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">Mem</text>
+    <text x="135" y="193" text-anchor="middle" fill="#22c55e" font-size="9" id="dp-imem">—</text>
+    <rect x="215" y="120" width="90" height="100" rx="6" fill="#1e1b4b" stroke="#4338ca" stroke-width="1"/>
+    <text x="260" y="148" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="700">Reg</text>
+    <text x="260" y="161" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="700">File</text>
+    <text x="260" y="178" text-anchor="middle" fill="#818cf8" font-size="9">rs1, rs2, rd</text>
+    <text x="260" y="192" text-anchor="middle" fill="#818cf8" font-size="9" id="dp-rfile">—</text>
+    <text x="260" y="207" text-anchor="middle" fill="#818cf8" font-size="9" id="dp-rfile2">—</text>
+    <ellipse cx="260" cy="68" rx="48" ry="28" fill="#2d1f0e" stroke="#b45309" stroke-width="1"/>
+    <text x="260" y="64" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">Control</text>
+    <text x="260" y="77" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">Unit</text>
+    <polygon points="350,140 420,120 430,145 430,185 420,210 350,190 360,165" fill="#2e1515" stroke="#dc2626" stroke-width="1"/>
+    <text x="390" y="162" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">ALU</text>
+    <text x="390" y="177" text-anchor="middle" fill="#fca5a5" font-size="9" id="dp-alu">—</text>
+    <rect x="460" y="140" width="90" height="60" rx="6" fill="#1c2e1c" stroke="#15803d" stroke-width="1"/>
+    <text x="505" y="163" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">Data</text>
+    <text x="505" y="176" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">Mem</text>
+    <text x="505" y="191" text-anchor="middle" fill="#22c55e" font-size="9" id="dp-dmem">—</text>
+    <rect x="585" y="150" width="55" height="40" rx="4" fill="#312e81" stroke="#4338ca" stroke-width="1"/>
+    <text x="612" y="174" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="700">WB</text>
+    <rect x="215" y="260" width="90" height="36" rx="4" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="260" y="283" text-anchor="middle" fill="#94a3b8" font-size="11">Imm Gen</text>
+    <line x1="65" y1="183" x2="90" y2="170" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#dp-arrow)"/>
+    <line x1="180" y1="170" x2="215" y2="165" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#dp-arrow)"/>
+    <line x1="305" y1="155" x2="350" y2="155" stroke="#ef4444" stroke-width="1.5" marker-end="url(#dp-arrow-red)"/>
+    <line x1="305" y1="180" x2="350" y2="178" stroke="#ef4444" stroke-width="1.5" marker-end="url(#dp-arrow-red)"/>
+    <line x1="430" y1="165" x2="460" y2="165" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#dp-arrow)"/>
+    <line x1="550" y1="165" x2="585" y2="168" stroke="#22c55e" stroke-width="1.5" marker-end="url(#dp-arrow-grn)"/>
+    <line x1="430" y1="155" x2="585" y2="158" stroke="#22c55e" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#dp-arrow-grn)"/>
+    <path d="M 612 150 Q 620 100 350 100 Q 260 100 260 120" fill="none" stroke="#22c55e" stroke-width="1.5" marker-end="url(#dp-arrow-grn)" stroke-dasharray="5 3"/>
+    <line x1="180" y1="190" x2="215" y2="272" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#dp-arrow)"/>
+    <path d="M 305 278 Q 380 278 380 210" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#dp-arrow)"/>
+    <line x1="260" y1="40" x2="260" y2="120" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#dp-arrow)"/>
+    <path d="M 302 52 Q 400 52 400 120" fill="none" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#dp-arrow)"/>
+    <path d="M 302 72 Q 520 72 520 140" fill="none" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#dp-arrow)"/>
+    <line x1="30" y1="356" x2="60" y2="356" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="66" y="360" fill="#94a3b8" font-size="10">Data path</text>
+    <line x1="120" y1="356" x2="150" y2="356" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="156" y="360" fill="#94a3b8" font-size="10">Register read</text>
+    <line x1="240" y1="356" x2="270" y2="356" stroke="#22c55e" stroke-width="1.5"/>
+    <text x="276" y="360" fill="#94a3b8" font-size="10">Write-back</text>
+    <line x1="370" y1="356" x2="400" y2="356" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
+    <text x="406" y="360" fill="#94a3b8" font-size="10">Control signals</text>
+  </svg>
+  <div style="background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:10px 14px;font-size:12px;color:#6b7280;margin-top:6px">
+    <b style="color:#fbbf24">Active instruction:</b> <span id="dp-active-instr" style="color:#e2e8f0">—</span> &nbsp;|&nbsp;
+    <b style="color:#60a5fa">ALU op:</b> <span id="dp-alu-op" style="color:#e2e8f0">—</span> &nbsp;|&nbsp;
+    <b style="color:#4ade80">Mem access:</b> <span id="dp-mem-access" style="color:#e2e8f0">none</span>
+  </div>
+</div>
+
+<!-- ISA TAB -->
+<div id="tab-isa" class="panel">
+  <div class="section-title">RV32I — Base Integer Instruction Set</div>
+  <table class="isa-table">
+    <thead><tr><th>Type</th><th>Instruction</th><th>Syntax</th><th>Operation</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><span class="op-badge op-r">R</span></td><td>ADD</td><td>add rd,rs1,rs2</td><td>rd = rs1 + rs2</td><td>Integer add</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>SUB</td><td>sub rd,rs1,rs2</td><td>rd = rs1 - rs2</td><td>Integer subtract</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>AND</td><td>and rd,rs1,rs2</td><td>rd = rs1 &amp; rs2</td><td>Bitwise AND</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>OR</td><td>or rd,rs1,rs2</td><td>rd = rs1 | rs2</td><td>Bitwise OR</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>XOR</td><td>xor rd,rs1,rs2</td><td>rd = rs1 ^ rs2</td><td>Bitwise XOR</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>SLL</td><td>sll rd,rs1,rs2</td><td>rd = rs1 &lt;&lt; rs2</td><td>Shift left logical</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>SRL</td><td>srl rd,rs1,rs2</td><td>rd = rs1 &gt;&gt; rs2</td><td>Shift right logical</td></tr>
+      <tr><td><span class="op-badge op-r">R</span></td><td>SLT</td><td>slt rd,rs1,rs2</td><td>rd = (rs1&lt;rs2)?1:0</td><td>Set less than</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>ADDI</td><td>addi rd,rs1,imm</td><td>rd = rs1 + imm</td><td>Add immediate</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>ANDI</td><td>andi rd,rs1,imm</td><td>rd = rs1 &amp; imm</td><td>AND immediate</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>ORI</td><td>ori rd,rs1,imm</td><td>rd = rs1 | imm</td><td>OR immediate</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>XORI</td><td>xori rd,rs1,imm</td><td>rd = rs1 ^ imm</td><td>XOR immediate</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>SLTI</td><td>slti rd,rs1,imm</td><td>rd = (rs1&lt;imm)?1:0</td><td>Set less than imm</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>LW</td><td>lw rd,imm(rs1)</td><td>rd = Mem[rs1+imm]</td><td>Load word</td></tr>
+      <tr><td><span class="op-badge op-i">I</span></td><td>JALR</td><td>jalr rd,rs1,imm</td><td>rd=PC+4; PC=rs1+imm</td><td>Jump &amp; link reg</td></tr>
+      <tr><td><span class="op-badge op-s">S</span></td><td>SW</td><td>sw rs2,imm(rs1)</td><td>Mem[rs1+imm]=rs2</td><td>Store word</td></tr>
+      <tr><td><span class="op-badge op-b">B</span></td><td>BEQ</td><td>beq rs1,rs2,label</td><td>if rs1==rs2: PC=label</td><td>Branch if equal</td></tr>
+      <tr><td><span class="op-badge op-b">B</span></td><td>BNE</td><td>bne rs1,rs2,label</td><td>if rs1≠rs2: PC=label</td><td>Branch if not equal</td></tr>
+      <tr><td><span class="op-badge op-b">B</span></td><td>BLT</td><td>blt rs1,rs2,label</td><td>if rs1&lt;rs2: PC=label</td><td>Branch if less than</td></tr>
+      <tr><td><span class="op-badge op-b">B</span></td><td>BGE</td><td>bge rs1,rs2,label</td><td>if rs1≥rs2: PC=label</td><td>Branch if ≥</td></tr>
+      <tr><td><span class="op-badge op-u">U</span></td><td>LUI</td><td>lui rd,imm</td><td>rd = imm &lt;&lt; 12</td><td>Load upper imm</td></tr>
+      <tr><td><span class="op-badge op-u">U</span></td><td>AUIPC</td><td>auipc rd,imm</td><td>rd = PC + (imm&lt;&lt;12)</td><td>Add upper imm PC</td></tr>
+      <tr><td><span class="op-badge op-j">J</span></td><td>JAL</td><td>jal rd,label</td><td>rd=PC+4; PC=label</td><td>Jump &amp; link</td></tr>
+    </tbody>
+  </table>
+  <div style="margin-top:14px;background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:12px">
+    <div class="section-title" style="margin-bottom:8px">Instruction Encoding Formats</div>
+    <svg viewBox="0 0 660 160" style="width:100%">
+      <text x="20" y="18" fill="#60a5fa" font-size="11" font-weight="700">31</text>
+      <text x="620" y="18" fill="#60a5fa" font-size="11" font-weight="700">0</text>
+      <text x="16" y="38" fill="#94a3b8" font-size="10">R</text>
+      <rect x="30" y="24" width="80" height="18" rx="3" fill="#1e3a5f" stroke="#3b82f6" stroke-width=".5"/>
+      <text x="70" y="37" text-anchor="middle" fill="#93c5fd" font-size="9">funct7</text>
+      <rect x="112" y="24" width="60" height="18" rx="3" fill="#2d1f0e" stroke="#b45309" stroke-width=".5"/>
+      <text x="142" y="37" text-anchor="middle" fill="#fbbf24" font-size="9">rs2</text>
+      <rect x="174" y="24" width="60" height="18" rx="3" fill="#2e1515" stroke="#991b1b" stroke-width=".5"/>
+      <text x="204" y="37" text-anchor="middle" fill="#f87171" font-size="9">rs1</text>
+      <rect x="236" y="24" width="50" height="18" rx="3" fill="#1e1b4b" stroke="#4338ca" stroke-width=".5"/>
+      <text x="261" y="37" text-anchor="middle" fill="#a5b4fc" font-size="9">funct3</text>
+      <rect x="288" y="24" width="60" height="18" rx="3" fill="#1c2e1c" stroke="#166534" stroke-width=".5"/>
+      <text x="318" y="37" text-anchor="middle" fill="#4ade80" font-size="9">rd</text>
+      <rect x="350" y="24" width="90" height="18" rx="3" fill="#1e293b" stroke="#334155" stroke-width=".5"/>
+      <text x="395" y="37" text-anchor="middle" fill="#94a3b8" font-size="9">opcode[6:0]</text>
+      <text x="16" y="62" fill="#94a3b8" font-size="10">I</text>
+      <rect x="30" y="48" width="140" height="18" rx="3" fill="#1e3a5f" stroke="#3b82f6" stroke-width=".5"/>
+      <text x="100" y="61" text-anchor="middle" fill="#93c5fd" font-size="9">imm[11:0]</text>
+      <rect x="172" y="48" width="60" height="18" rx="3" fill="#2e1515" stroke="#991b1b" stroke-width=".5"/>
+      <text x="202" y="61" text-anchor="middle" fill="#f87171" font-size="9">rs1</text>
+      <rect x="234" y="48" width="50" height="18" rx="3" fill="#1e1b4b" stroke="#4338ca" stroke-width=".5"/>
+      <text x="259" y="61" text-anchor="middle" fill="#a5b4fc" font-size="9">funct3</text>
+      <rect x="286" y="48" width="60" height="18" rx="3" fill="#1c2e1c" stroke="#166534" stroke-width=".5"/>
+      <text x="316" y="61" text-anchor="middle" fill="#4ade80" font-size="9">rd</text>
+      <rect x="348" y="48" width="90" height="18" rx="3" fill="#1e293b" stroke="#334155" stroke-width=".5"/>
+      <text x="393" y="61" text-anchor="middle" fill="#94a3b8" font-size="9">opcode[6:0]</text>
+      <text x="16" y="86" fill="#94a3b8" font-size="10">S</text>
+      <rect x="30" y="72" width="80" height="18" rx="3" fill="#1e3a5f" stroke="#3b82f6" stroke-width=".5"/>
+      <text x="70" y="85" text-anchor="middle" fill="#93c5fd" font-size="9">imm[11:5]</text>
+      <rect x="112" y="72" width="60" height="18" rx="3" fill="#2d1f0e" stroke="#b45309" stroke-width=".5"/>
+      <text x="142" y="85" text-anchor="middle" fill="#fbbf24" font-size="9">rs2</text>
+      <rect x="174" y="72" width="60" height="18" rx="3" fill="#2e1515" stroke="#991b1b" stroke-width=".5"/>
+      <text x="204" y="85" text-anchor="middle" fill="#f87171" font-size="9">rs1</text>
+      <rect x="236" y="72" width="50" height="18" rx="3" fill="#1e1b4b" stroke="#4338ca" stroke-width=".5"/>
+      <text x="261" y="85" text-anchor="middle" fill="#a5b4fc" font-size="9">funct3</text>
+      <rect x="288" y="72" width="60" height="18" rx="3" fill="#1e3a5f" stroke="#3b82f6" stroke-width=".5"/>
+      <text x="318" y="85" text-anchor="middle" fill="#93c5fd" font-size="9">imm[4:0]</text>
+      <rect x="350" y="72" width="90" height="18" rx="3" fill="#1e293b" stroke="#334155" stroke-width=".5"/>
+      <text x="395" y="85" text-anchor="middle" fill="#94a3b8" font-size="9">opcode[6:0]</text>
+      <text x="30" y="120" fill="#475569" font-size="9">31</text>
+      <text x="100" y="120" fill="#475569" font-size="9">25</text>
+      <text x="160" y="120" fill="#475569" font-size="9">20</text>
+      <text x="220" y="120" fill="#475569" font-size="9">15</text>
+      <text x="278" y="120" fill="#475569" font-size="9">12</text>
+      <text x="336" y="120" fill="#475569" font-size="9">7</text>
+      <text x="392" y="120" fill="#475569" font-size="9">0</text>
+      <text x="20" y="148" fill="#475569" font-size="10">All RISC-V instructions are fixed 32-bit width. Opcode is always in bits [6:0].</text>
+    </svg>
+  </div>
+</div>
+
+<script>
+const ABI=['zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6'];
+let regs=new Int32Array(32),mem=new Uint8Array(256),pc=0,cycle=0,instrCount=0;
+let instructions=[],labels={},pipelineHistory=[],lastChanged=-1;
+
+const samples={
+  sum:`# Sum of 1 to 10\n# x1 = counter, x2 = sum\n\n    addi x1, x0, 0     # i = 0\n    addi x2, x0, 0     # sum = 0\n    addi x3, x0, 10    # limit = 10\nloop:\n    beq  x1, x3, done  # if i==10 goto done\n    add  x2, x2, x1    # sum += i\n    addi x1, x1, 1     # i++\n    jal  x0, loop      # jump back\ndone:\n    addi x0, x0, 0     # NOP`,
+  fib:`# Fibonacci: F(8)\n# x1=n, x2=a, x3=b\n\n    addi x1, x0, 8\n    addi x2, x0, 0\n    addi x3, x0, 1\n    addi x5, x0, 1\nfib_loop:\n    bge  x5, x1, fib_done\n    add  x4, x2, x3\n    add  x2, x0, x3\n    add  x3, x0, x4\n    addi x5, x5, 1\n    jal  x0, fib_loop\nfib_done:\n    addi x0, x0, 0`,
+  factorial:`# Factorial of 5\n    addi x1, x0, 5\n    addi x2, x0, 1\nfact_loop:\n    beq  x1, x0, fact_done\n    add  x3, x0, x2\n    addi x4, x0, 0\n    addi x5, x0, 0\ninner:\n    beq  x5, x1, inner_done\n    add  x4, x4, x3\n    addi x5, x5, 1\n    jal  x0, inner\ninner_done:\n    add  x2, x0, x4\n    addi x1, x1, -1\n    jal  x0, fact_loop\nfact_done:\n    addi x0, x0, 0`,
+  bubblesort:`# Bubble sort 4 values in memory\n    addi x1, x0, 4\n    sw   x1, 0(x0)\n    addi x1, x0, 2\n    sw   x1, 4(x0)\n    addi x1, x0, 7\n    sw   x1, 8(x0)\n    addi x1, x0, 1\n    sw   x1, 12(x0)\n    addi x1, x0, 4\n    addi x5, x0, 0\nouter:\n    addi x6, x1, -1\n    bge  x5, x6, sort_done\n    slli x7, x5, 2\n    lw   x8, 0(x7)\n    lw   x9, 4(x7)\n    bge  x9, x8, skip\n    sw   x9, 0(x7)\n    sw   x8, 4(x7)\nskip:\n    addi x5, x5, 1\n    jal  x0, outer\nsort_done:\n    addi x0, x0, 0`,
+  branches:`# Branch demo\n    addi x1, x0, 10\n    addi x2, x0, 20\n    addi x3, x0, 10\n    beq  x1, x3, eq_ok\n    addi x4, x0, 0\neq_ok:\n    addi x4, x0, 1\n    bne  x1, x2, ne_ok\n    addi x5, x0, 0\nne_ok:\n    addi x5, x0, 1\n    blt  x1, x2, lt_ok\n    addi x6, x0, 0\nlt_ok:\n    addi x6, x0, 1\n    bge  x2, x1, ge_ok\n    addi x7, x0, 0\nge_ok:\n    addi x7, x0, 1\n    addi x0, x0, 0`
+};
+
+function loadSample(n){document.getElementById('code').value=samples[n];liveCheck();resetSim();}
+
+function parseProgram(src){
+  instructions=[];labels={};
+  const lines=src.split('\n');let p=0;
+  for(let raw of lines){
+    let l=raw.replace(/#.*$/,'').trim();
+    if(!l)continue;
+    if(l.endsWith(':')){labels[l.slice(0,-1).trim()]=p;continue;}
+    if(l.includes(':')){let[lb,rest]=l.split(':',2);labels[lb.trim()]=p;l=rest.trim();if(!l)continue;}
+    instructions.push({src:l,pc:p,orig:raw.trim()});p++;
+  }
+}
+
+function getRegIdx(s){
+  s=(s||'').trim().toLowerCase();
+  if(s.startsWith('x'))return parseInt(s.slice(1));
+  let i=ABI.indexOf(s);return i>=0?i:-1;
+}
+
+function execOne(){
+  if(pc>=instructions.length)return false;
+  const{src,orig}=instructions[pc];
+  const parts=src.split(/[\s,]+/).filter(Boolean);
+  const op=parts[0].toLowerCase();
+  let nextPc=pc+1;lastChanged=-1;
+  let memAccess='none',aluOp='—';
+  const rd=()=>getRegIdx(parts[1]);
+  const rs1=()=>getRegIdx(parts[2]);
+  const rs2=()=>getRegIdx(parts[3]);
+  const imm=()=>{let v=parseInt(parts[parts.length-1]);return isNaN(v)?0:v;};
+  const set=(r,v)=>{if(r>0){regs[r]=v|0;lastChanged=r;}};
+  try{
+    if(op==='add'){aluOp='ADD';set(rd(),regs[rs1()]+regs[rs2()]);}
+    else if(op==='sub'){aluOp='SUB';set(rd(),regs[rs1()]-regs[rs2()]);}
+    else if(op==='and'){aluOp='AND';set(rd(),regs[rs1()]&regs[rs2()]);}
+    else if(op==='or'){aluOp='OR';set(rd(),regs[rs1()]|regs[rs2()]);}
+    else if(op==='xor'){aluOp='XOR';set(rd(),regs[rs1()]^regs[rs2()]);}
+    else if(op==='sll'){aluOp='SLL';set(rd(),regs[rs1()]<<(regs[rs2()]&31));}
+    else if(op==='srl'){aluOp='SRL';set(rd(),(regs[rs1()]>>>0)>>>(regs[rs2()]&31));}
+    else if(op==='sra'){aluOp='SRA';set(rd(),regs[rs1()]>>(regs[rs2()]&31));}
+    else if(op==='slt'){aluOp='SLT';set(rd(),regs[rs1()]<regs[rs2()]?1:0);}
+    else if(op==='addi'){aluOp='ADD';set(rd(),regs[rs1()]+imm());}
+    else if(op==='andi'){aluOp='AND';set(rd(),regs[rs1()]&imm());}
+    else if(op==='ori'){aluOp='OR';set(rd(),regs[rs1()]|imm());}
+    else if(op==='xori'){aluOp='XOR';set(rd(),regs[rs1()]^imm());}
+    else if(op==='slti'){aluOp='SLT';set(rd(),regs[rs1()]<imm()?1:0);}
+    else if(op==='slli'){aluOp='SLL';set(rd(),regs[rs1()]<<(imm()&31));}
+    else if(op==='srli'){aluOp='SRL';set(rd(),(regs[rs1()]>>>0)>>>(imm()&31));}
+    else if(op==='srai'){aluOp='SRA';set(rd(),regs[rs1()]>>(imm()&31));}
+    else if(op==='lui'){aluOp='LUI';set(rd(),imm()<<12);}
+    else if(op==='auipc'){aluOp='AUIPC';set(rd(),(pc<<2)+(imm()<<12));}
+    else if(op==='lw'){
+      aluOp='ADD';memAccess='read';
+      let m=src.match(/lw\s+\w+\s*,\s*(-?\d+)\s*\(\s*(\w+)\s*\)/i);
+      if(m){let base=getRegIdx(m[2]),offset=parseInt(m[1]),addr=(regs[base]+offset)&0xfc;
+        let v=(mem[addr]|(mem[addr+1]<<8)|(mem[addr+2]<<16)|(mem[addr+3]<<24))|0;set(getRegIdx(parts[1]),v);}
+    }
+    else if(op==='sw'){
+      aluOp='ADD';memAccess='write';
+      let m=src.match(/sw\s+(\w+)\s*,\s*(-?\d+)\s*\(\s*(\w+)\s*\)/i);
+      if(m){let val=regs[getRegIdx(m[1])],base=getRegIdx(m[3]),offset=parseInt(m[2]),addr=(regs[base]+offset)&0xfc;
+        mem[addr]=val&0xff;mem[addr+1]=(val>>8)&0xff;mem[addr+2]=(val>>16)&0xff;mem[addr+3]=(val>>24)&0xff;}
+    }
+    else if(op==='beq'){aluOp='SUB';if(regs[getRegIdx(parts[1])]===regs[getRegIdx(parts[2])]){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='bne'){aluOp='SUB';if(regs[getRegIdx(parts[1])]!==regs[getRegIdx(parts[2])]){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='blt'){aluOp='SUB';if(regs[getRegIdx(parts[1])]<regs[getRegIdx(parts[2])]){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='bge'){aluOp='SUB';if(regs[getRegIdx(parts[1])]>=regs[getRegIdx(parts[2])]){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='bltu'){aluOp='SLTU';if((regs[getRegIdx(parts[1])]>>>0)<(regs[getRegIdx(parts[2])]>>>0)){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='bgeu'){aluOp='SLTU';if((regs[getRegIdx(parts[1])]>>>0)>=(regs[getRegIdx(parts[2])]>>>0)){let t=labels[parts[3]];if(t!==undefined)nextPc=t;}}
+    else if(op==='jal'){let rdx=getRegIdx(parts[1]);set(rdx,(pc+1)*4);let tgt=labels[parts[2]];nextPc=tgt!==undefined?tgt:pc+1;}
+    else if(op==='jalr'){let rdx=getRegIdx(parts[1]);set(rdx,(pc+1)*4);
+      let m=src.match(/jalr\s+\w+\s*,\s*(\w+)\s*,\s*(-?\d+)/i);
+      if(m)nextPc=Math.floor((regs[getRegIdx(m[1])]+parseInt(m[2]))/4);}
+  }catch(e){addLog('err','Runtime error: '+e.message);return false;}
+  pc=nextPc;cycle++;instrCount++;
+  updatePipelineStages(orig,op,aluOp,memAccess);
+  updateDatapath(orig,aluOp,memAccess);
+  addLog('ok',`[${instrCount}] PC=${((nextPc*4)>>>0).toString(16).padStart(4,'0')} | ${src.trim()}${lastChanged>0?' → x'+lastChanged+'='+regs[lastChanged]:''}`);
+  return true;
+}
+
+function updatePipelineStages(instr,op,aluOp,memAccess){
+  pipelineHistory.unshift({cycle,if_:instr,id:op.toUpperCase(),ex:aluOp,mem:memAccess,wb:lastChanged>0?`x${lastChanged}`:'-'});
+  if(pipelineHistory.length>10)pipelineHistory.pop();
+  document.getElementById('sc-if').textContent=(instr||'').slice(0,20);
+  document.getElementById('sc-id').textContent=op.toUpperCase();
+  document.getElementById('sc-ex').textContent=aluOp;
+  document.getElementById('sc-mem').textContent=memAccess;
+  document.getElementById('sc-wb').textContent=lastChanged>0?`x${lastChanged}=`+regs[lastChanged]:'-';
+  const hist=document.getElementById('pipeline-history');
+  hist.textContent=pipelineHistory.slice(0,8).map(h=>`C${String(h.cycle).padStart(3,' ')} | IF: ${(h.if_||'—').slice(0,18).padEnd(18)} EX: ${(h.ex||'—').padEnd(5)} MEM: ${h.mem.padEnd(5)} WB: ${h.wb}`).join('\n');
+}
+
+function updateDatapath(instr,aluOp,memAccess){
+  document.getElementById('dp-pc').textContent='0x'+((pc*4)>>>0).toString(16).padStart(4,'0');
+  document.getElementById('dp-imem').textContent=(instr||'—').slice(0,14);
+  document.getElementById('dp-alu').textContent=aluOp;
+  document.getElementById('dp-dmem').textContent=memAccess!=='none'?memAccess:'—';
+  document.getElementById('dp-active-instr').textContent=instr||'—';
+  document.getElementById('dp-alu-op').textContent=aluOp;
+  document.getElementById('dp-mem-access').textContent=memAccess;
+  if(lastChanged>=0){document.getElementById('dp-rfile').textContent=`x${lastChanged}=${regs[lastChanged]}`;document.getElementById('dp-rfile2').textContent=ABI[lastChanged];}
+}
+
+function renderRegs(){
+  const g=document.getElementById('reg-grid');g.innerHTML='';
+  for(let i=0;i<32;i++){
+    const b=document.createElement('div');
+    b.className='reg-box'+(i===lastChanged?' changed':'');
+    b.innerHTML=`<span class="reg-name">x${i}</span><span class="reg-alias">${ABI[i]}</span><div class="reg-val">${regs[i]}</div><div class="reg-val" style="color:#475569;font-size:10px">0x${(regs[i]>>>0).toString(16).padStart(8,'0')}</div>`;
+    b.onclick=()=>addLog('info',`x${i}(${ABI[i]})=${regs[i]} hex=0x${(regs[i]>>>0).toString(16)} bin=${(regs[i]>>>0).toString(2).padStart(32,'0').replace(/(.{8})/g,'$1 ').trim()}`);
+    g.appendChild(b);
+  }
+}
+
+function renderMem(){
+  const tb=document.getElementById('mem-body');tb.innerHTML='';
+  for(let a=0;a<64;a+=4){
+    const tr=document.createElement('tr');let ascii='';
+    let cells=`<td>0x${a.toString(16).padStart(4,'0')}</td>`;
+    for(let b=0;b<4;b++){let v=mem[a+b];cells+=`<td style="color:${v?'#f1f5f9':'#334155'}">${v.toString(16).padStart(2,'0')}</td>`;ascii+=v>=32&&v<127?String.fromCharCode(v):'.';}
+    cells+=`<td style="color:#475569">${ascii}</td>`;tr.innerHTML=cells;tb.appendChild(tr);
+  }
+}
+
+function updateUI(){
+  document.getElementById('pc-val').textContent='0x'+((pc*4)>>>0).toString(16).padStart(8,'0');
+  document.getElementById('cycle-val').textContent=cycle;
+  document.getElementById('instr-val').textContent=instrCount;
+  document.getElementById('cur-instr').textContent=pc<instructions.length?instructions[pc].src.trim():'(end)';
+  renderRegs();renderMem();
+}
+
+function addLog(type,msg){
+  const log=document.getElementById('log');
+  const d=document.createElement('div');d.className='log-'+type;d.textContent=msg;
+  log.appendChild(d);log.scrollTop=log.scrollHeight;
+}
+
+function runAll(){
+  parseProgram(document.getElementById('code').value);resetSim();
+  let s=0;while(pc<instructions.length&&s<1000){execOne();s++;}
+  if(s>=1000)addLog('warn','Execution limit reached (1000). Check for infinite loops.');
+  else addLog('info','Execution complete.');
+  updateUI();
+}
+
+function stepOnce(){
+  if(instrCount===0)parseProgram(document.getElementById('code').value);
+  if(!execOne())addLog('info','No more instructions.');
+  updateUI();
+}
+
+function resetSim(){
+  regs=new Int32Array(32);mem=new Uint8Array(256);
+  pc=0;cycle=0;instrCount=0;lastChanged=-1;pipelineHistory=[];
+  document.getElementById('log').innerHTML='';
+  ['sc-if','sc-id','sc-ex','sc-mem','sc-wb'].forEach(id=>document.getElementById(id).textContent='—');
+  document.getElementById('dp-pc').textContent='0x0000';
+  document.getElementById('dp-imem').textContent='—';
+  document.getElementById('dp-alu').textContent='—';
+  document.getElementById('dp-dmem').textContent='—';
+  document.getElementById('dp-active-instr').textContent='—';
+  document.getElementById('dp-alu-op').textContent='—';
+  document.getElementById('dp-mem-access').textContent='none';
+  document.getElementById('pipeline-history').textContent='';
+  updateUI();
+  parseProgram(document.getElementById('code').value);
+  addLog('info','Simulator reset. '+instructions.length+' instructions loaded. Ready.');
+}
+
+function liveCheck(){
+  try{parseProgram(document.getElementById('code').value);document.getElementById('parse-status').textContent='✓ '+instructions.length+' instructions';}
+  catch(e){document.getElementById('parse-status').textContent='✗ parse error';}
+}
+
+function showTab(name,el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  el.classList.add('active');
+  if(name==='registers')renderRegs();
+  if(name==='memory')renderMem();
+}
+
+resetSim();
+</script>
+</body>
+</html>
