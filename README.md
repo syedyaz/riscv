@@ -1,2 +1,2 @@
-# riscv
-RISC-V RV32I Simulator for BS Computer Science
+# RISC V
+RISC V — RV32I | BS Computer Science
